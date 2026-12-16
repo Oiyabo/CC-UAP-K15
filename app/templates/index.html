@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% block title %}Armada Kendaraan – DriveEase{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <div>
+    <h3 class="fw-bold mb-1">Dashboard Armada Kendaraan</h3>
+    <p class="text-muted mb-0">Kelola data kendaraan yang tersedia untuk disewakan di DriveEase.</p>
+  </div>
+  <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addVehicleModal">
+    <i class="bi bi-plus-circle me-1"></i>Tambah Kendaraan
+  </button>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="card p-3">
+      <div class="d-flex align-items-center justify-content-between">
+        <div>
+          <div class="text-muted small">Total Kendaraan</div>
+          <div class="fs-3 fw-bold">{{ stats.total }}</div>
+        </div>
+        <div class="stat-icon bg-primary-subtle text-primary">
+          <i class="bi bi-car-front"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card p-3">
+      <div class="d-flex align-items-center justify-content-between">
+        <div>
+          <div class="text-muted small">Tersedia</div>
+          <div class="fs-3 fw-bold text-success">{{ stats.available }}</div>
+        </div>
+        <div class="stat-icon bg-success-subtle text-success">
+          <i class="bi bi-check-circle"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card p-3">
+      <div class="d-flex align-items-center justify-content-between">
+        <div>
+          <div class="text-muted small">Sedang Disewa</div>
+          <div class="fs-3 fw-bold text-warning">{{ stats.rented }}</div>
+        </div>
+        <div class="stat-icon bg-warning-subtle text-warning">
+          <i class="bi bi-key"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card p-3">
+      <div class="d-flex align-items-center justify-content-between">
+        <div>
+          <div class="text-muted small">Transaksi Aktif</div>
+          <div class="fs-3 fw-bold text-info">{{ stats.active_rentals }}</div>
+        </div>
+        <div class="stat-icon bg-info-subtle text-info">
+          <i class="bi bi-receipt"></i>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header bg-white py-3">
+    <form class="row g-2 align-items-center" method="get" action="{{ url_for('index') }}">
+      <div class="col-md-5">
+        <input
+          type="text"
+          name="q"
+          class="form-control"
+          placeholder="Cari nama kendaraan, kategori, atau plat nomor..."
+          value="{{ keyword }}"
+        />
+      </div>
+      <div class="col-md-3">
+        <select name="status" class="form-select">
+          <option value="">Semua Status</option>
+          <option value="Tersedia" {% if status_filter == 'Tersedia' %}selected{% endif %}>Tersedia</option>
+          <option value="Disewa" {% if status_filter == 'Disewa' %}selected{% endif %}>Disewa</option>
+        </select>
+      </div>
+      <div class="col-md-4 d-flex gap-2">
+        <button class="btn btn-outline-primary" type="submit">
+          <i class="bi bi-search me-1"></i>Filter
+        </button>
+        {% if keyword or status_filter %}
+          <a class="btn btn-outline-secondary" href="{{ url_for('index') }}">Reset</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>#</th>
+          <th>Kendaraan</th>
+          <th>Kategori</th>
+          <th>No. Polisi</th>
+          <th>Tarif / Hari</th>
+          <th>Status</th>
+          <th class="text-end">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in vehicles %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td class="fw-semibold">{{ v.name }}</td>
+            <td>
+              <span class="badge text-bg-light border">
+                <i class="bi {% if v.category == 'Mobil' %}bi-car-front{% else %}bi-bicycle{% endif %} me-1"></i>
+                {{ v.category }}
+              </span>
+            </td>
+            <td><code>{{ v.plate_number }}</code></td>
+            <td>{{ v.daily_rate | rupiah }}</td>
+            <td>
+              {% if v.status == 'Tersedia' %}
+                <span class="badge text-bg-success">Tersedia</span>
+              {% else %}
+                <span class="badge text-bg-warning">Disewa</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-primary me-1"
+                data-bs-toggle="modal"
+                data-bs-target="#editVehicleModal{{ v.id }}"
+              >
+                <i class="bi bi-pencil"></i> Edit
+              </button>
+              <form
+                method="post"
+                action="{{ url_for('delete_vehicle', vehicle_id=v.id) }}"
+                class="d-inline"
+                onsubmit="return confirm('Hapus kendaraan {{ v.name }}?');"
+              >
+                <button
+                  type="submit"
+                  class="btn btn-sm btn-outline-danger"
+                  {% if v.status == 'Disewa' %}disabled title="Selesaikan transaksi sewa terlebih dahulu"{% endif %}
+                >
+                  <i class="bi bi-trash"></i>
+                </button>
+              </form>
+            </td>
+          </tr>
+
+          <!-- Modal Edit Kendaraan -->
+          <div class="modal fade" id="editVehicleModal{{ v.id }}" tabindex="-1">
+            <div class="modal-dialog">
+              <form class="modal-content" method="post" action="{{ url_for('edit_vehicle', vehicle_id=v.id) }}">
+                <div class="modal-header">
+                  <h5 class="modal-title">Edit Kendaraan</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                  <div class="mb-3">
+                    <label class="form-label">Nama Kendaraan</label>
+                    <input type="text" name="name" class="form-control" value="{{ v.name }}" required />
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">Kategori</label>
+                    <select name="category" class="form-select" required>
+                      <option value="Mobil" {% if v.category == 'Mobil' %}selected{% endif %}>Mobil</option>
+                      <option value="Motor" {% if v.category == 'Motor' %}selected{% endif %}>Motor</option>
+                    </select>
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">Nomor Polisi</label>
+                    <input type="text" name="plate_number" class="form-control" value="{{ v.plate_number }}" required />
+                  </div>
+                  <div class="mb-3">
+                    <label class="form-label">Tarif Sewa / Hari (Rp)</label>
+                    <input type="number" name="daily_rate" class="form-control" min="1000" value="{{ v.daily_rate }}" required />
+                  </div>
+                </div>
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+                  <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        {% else %}
+          <tr>
+            <td colspan="7" class="text-center text-muted py-4">
+              Belum ada data kendaraan yang cocok.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Modal Tambah Kendaraan -->
+<div class="modal fade" id="addVehicleModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" method="post" action="{{ url_for('add_vehicle') }}">
+      <div class="modal-header">
+        <h5 class="modal-title">Tambah Kendaraan Baru</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label">Nama Kendaraan</label>
+          <input type="text" name="name" class="form-control" placeholder="Contoh: Suzuki Ertiga" required />
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Kategori</label>
+          <select name="category" class="form-select" required>
+            <option value="Mobil">Mobil</option>
+            <option value="Motor">Motor</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Nomor Polisi</label>
+          <input type="text" name="plate_number" class="form-control" placeholder="Contoh: BE 2045 EF" required />
+        </div>
+        <div class="mb-3">
+          <label class="form-label">Tarif Sewa / Hari (Rp)</label>
+          <input type="number" name="daily_rate" class="form-control" min="1000" placeholder="300000" required />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-primary">Tambah Kendaraan</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
